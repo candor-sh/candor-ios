@@ -1,0 +1,43 @@
+name: CandorExample
+options:
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  Candor:
+    path: ..
+settings:
+  base:
+    SWIFT_VERSION: 5.0
+    GENERATE_INFOPLIST_FILE: YES
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  CandorExample:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: Candor
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: sh.candor.sdk.example
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Record a voice note to include with your feedback.
+  CandorExampleUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: CandorExample
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: sh.candor.sdk.example.uitests
+        TEST_TARGET_NAME: CandorExample
+schemes:
+  CandorExample:
+    build:
+      targets:
+        CandorExample: all
+        CandorExampleUITests: [test]
+    test:
+      targets: [CandorExampleUITests]
