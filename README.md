@@ -1,20 +1,107 @@
 # Candor for iOS
 
+A feedback button for your app. People tap it, talk or type, mark up a screenshot and send. You get an issue your coding agent can fix.
+
+- iOS 16 or later, Swift 5.9 or later
+- No other dependencies
+- MIT license
+
+## Install
+
+### Xcode
+
+1. Choose **File > Add Package Dependencies…** and enter this URL.
+
+   ```
+   https://github.com/candor-sh/candor-ios
+   ```
+
+2. Keep **Up to Next Major Version** and choose **Add Package**.
+3. Add the **Candor** library to your app target.
+
+### Package.swift
+
 ```swift
-import Candor
-Candor.start(project: "proj_example")
+dependencies: [
+    .package(url: "https://github.com/candor-sh/candor-ios", from: "0.1.0")
+],
+targets: [
+    .target(name: "YourApp", dependencies: [
+        .product(name: "Candor", package: "candor-ios")
+    ])
+]
 ```
 
-These two lines add a floating **Feedback** button. People can record or type feedback, mark up a screenshot and check their reports. No account or token endpoint is required. The Swift package supports iOS 16 and later with no third-party dependencies.
+### XcodeGen
 
-## Two-minute setup
+```yaml
+packages:
+  Candor:
+    url: https://github.com/candor-sh/candor-ios
+    from: 0.1.0
+targets:
+  YourApp:
+    dependencies:
+      - package: Candor
+```
 
-1. In Xcode, choose **File → Add Package Dependencies**, paste `https://github.com/candor-sh/candor-ios`, and add the **Candor** product to your app target. In a `Package.swift`, use `.package(url: "https://github.com/candor-sh/candor-ios", from: "0.1.0")`.
-2. Replace `proj_example` with the project ID from Setup. Put the import at the top of the file and call `start` once on the main actor. For SwiftUI, use your `App` initializer. For UIKit, use the app delegate’s `application(_:didFinishLaunchingWithOptions:)`.
-3. To enable voice notes, add **Privacy – Microphone Usage Description** (`NSMicrophoneUsageDescription`) to the app target’s Info tab. For example, “Record a voice note to include with your feedback.” Candor requests permission only after a tap. Typing works even if the key is missing or access is denied.
-4. Test voice notes on a real iPhone. The iOS Simulator often can't record (AVFoundation error −11800), and Candor then offers typing. Everything else works in the Simulator.
+### CocoaPods
 
-### Add a name to feedback
+Candor isn't on CocoaPods, which [stopped taking new releases in December 2026](https://blog.cocoapods.org/CocoaPods-Specs-Repo/). If your app has a `Podfile`, open the `.xcworkspace` and add the package in Xcode as above. Both work in the same app.
+
+## Start Candor
+
+Call `start` once when your app launches, with the project ID from your project's **Setup** tab at [candor.sh](https://candor.sh/dashboard/projects). It isn't a secret.
+
+**SwiftUI**
+
+```swift
+import SwiftUI
+import Candor
+
+@main
+struct YourApp: App {
+    init() {
+        Candor.start(project: "proj_example")
+    }
+
+    var body: some Scene {
+        WindowGroup { ContentView() }
+    }
+}
+```
+
+**UIKit**
+
+```swift
+import UIKit
+import Candor
+
+@main
+class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+    ) -> Bool {
+        Candor.start(project: "proj_example")
+        return true
+    }
+}
+```
+
+## Allow voice notes
+
+Add **Privacy - Microphone Usage Description** (`NSMicrophoneUsageDescription`) to your app target's **Info** tab. For example, “Record a voice note to include with your feedback.” Candor asks for the microphone only after someone taps Record. Without this key, or if they say no, they can still type.
+
+## Check that it works
+
+1. Run the app and tap **Feedback**.
+2. Choose **Type instead**, add a title and a few details, and tap **Send**.
+3. Open your project's **Inbox** at [candor.sh](https://candor.sh/dashboard/projects). Your report is there with a screenshot.
+
+Test voice notes on a real iPhone. The iOS Simulator often can't record (AVFoundation error -11800), and Candor then offers typing. If the button doesn't appear, look for lines starting with `[Candor]` in the Xcode console.
+
+## Say who is using the app
 
 If the app knows who is signed in, call this on every launch once the account is available. Only `id` is required.
 
@@ -32,7 +119,7 @@ Candor.reset()
 
 You can call `identify` and `reset` before `start`. The latest profile applies at startup, and sign-out takes effect immediately. Identifying a different user ID automatically resets first. Identifying someone for the first time keeps the device ID so the server can attach earlier anonymous feedback.
 
-### Verify an owner so agents can act on their feedback
+## Verify an owner so agents can act on their feedback
 
 To let an owner’s feedback go straight to agents, have your own server issue a signed token. Use this start call in place of the basic one. Keep signing keys on your server.
 
@@ -113,9 +200,24 @@ Both hooks run on the main actor after permission. Candor waits for capture to p
 
 When someone stops a note, it is sent to the configured transcription endpoint right away, before they tap Send. The sheet says so before they record. This has the draft ready sooner. The server holds that copy in memory and never stores it. Google’s Gemini API writes the draft, and [Google may keep requests for up to 55 days](https://aistudio.google.com/docs/usage-policies) to check for abuse, which cancelling can’t undo. Mention this in your privacy policy. Removing the recording, discarding the draft, closing the sheet or `reset()` stops the upload and the write-up. If a recording ends any other way, such as swiping the sheet away or a phone call, it stays on the phone until they tap **Write my draft**. Only Send stores the recording with the report. Word your microphone usage description to match. Audio is 16 kHz mono 16-bit PCM WAV, capped at 120 seconds. If transcription fails, retry or submit with your own words. A failed send keeps the draft and its original client ID. Closing and reopening resumes the draft in memory. App termination and calling start again clear that memory. Use `reset()` on sign-out.
 
+## App Store privacy details
+
+Before you release, add what Candor collects to **App Privacy** in App Store Connect. None of it is used for tracking.
+
+| Data type | What it is | When |
+| --- | --- | --- |
+| Audio Data | The voice note | If they record one |
+| Photos or Videos | The screenshot | Unless they remove it |
+| Other User Content | The feedback text and any marks on the screenshot | When they send it |
+| Device ID | A random ID made by Candor, not the advertising ID | With every request |
+| User ID, Name, Email Address | What you pass to `identify` or your token | If you pass it |
+| Other Diagnostic Data | App and iOS version, iPhone model, language | When they send it |
+
+Choose **App Functionality** as the purpose and mark it as linked to the person. The package's [privacy manifest](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files) says the same, so Xcode's privacy report includes it.
+
 ## Privacy
 
-SwiftPM bundles `PrivacyInfo.xcprivacy`. It declares app functionality use of device and user IDs, optional names and email addresses, audio, screenshots, feedback text and diagnostics. The SDK doesn’t track people. Review the app’s own disclosures, including any custom context you add. Requests go to `https://candor.sh` by default. The client refuses redirects. Only HTTPS fix links on reports ready to try can open.
+The SDK doesn’t track people. If you add custom context, include it in your own disclosures. Requests go to `https://candor.sh` by default. The client refuses redirects. Only HTTPS fix links on reports ready to try can open.
 
 ## Sample and tests
 
