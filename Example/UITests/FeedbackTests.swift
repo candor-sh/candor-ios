@@ -118,6 +118,55 @@ final class FeedbackTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Closed 2"].waitForExistence(timeout: 4))
     }
 
+    private func openWithOwnScreenshot(_ mode: String) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["CANDOR_TAKE_SCREENSHOT"] = mode
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Closed 0"].waitForExistence(timeout: 6))
+        app.buttons["Feedback"].tap()
+        return app
+    }
+
+    func testAppSuppliesScreenshot() {
+        let app = openWithOwnScreenshot("picture")
+        XCTAssertTrue(app.buttons["candor.type"].waitForExistence(timeout: 4))
+        app.buttons["candor.type"].tap()
+        XCTAssertTrue(app.buttons["candor.markup"].waitForExistence(timeout: 4))
+        capture("own-screenshot")
+        XCTAssertGreaterThan(magentaPixels(), 1000)
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.staticTexts["Closed 1"].waitForExistence(timeout: 4))
+    }
+
+    func testAppSuppliesNoScreenshot() {
+        for mode in ["none", "slow"] {
+            let app = openWithOwnScreenshot(mode)
+            XCTAssertTrue(app.buttons["candor.type"].waitForExistence(timeout: 6), mode)
+            app.buttons["candor.type"].tap()
+            XCTAssertTrue(app.staticTexts["Review feedback"].waitForExistence(timeout: 4), mode)
+            XCTAssertFalse(app.buttons["candor.markup"].exists, mode)
+        }
+    }
+
+    func testSigningOutWhileAppTakesScreenshot() {
+        let app = openWithOwnScreenshot("signOut")
+        XCTAssertTrue(app.staticTexts["Closed 1"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["candor.type"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Closed 1"].exists)
+        XCTAssertTrue(app.buttons["Feedback"].isHittable)
+    }
+
+    private func magentaPixels() -> Int {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return 0 }
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = CGContext(data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8,
+                                bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        context?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return stride(from: 0, to: bytes.count, by: 4).filter { bytes[$0] > 230 && bytes[$0 + 1] < 60 && bytes[$0 + 2] > 230 }.count
+    }
+
     func testDark() {
         let app = open(dark: true)
         capture("dark")

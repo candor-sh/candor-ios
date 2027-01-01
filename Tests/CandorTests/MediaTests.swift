@@ -161,6 +161,16 @@ final class MediaTests: XCTestCase {
         }
     }
 
+    func testAppScreenshotIsShrunkAndNeverBlocks() async {
+        let big = UIGraphicsImageRenderer(size: CGSize(width: 3000, height: 1000)).image { _ in }
+        let fitted = await Screenshot.from { big }
+        XCTAssertEqual(fitted.map { max($0.size.width, $0.size.height) * $0.scale }, 1999)
+        let none = await Screenshot.from { nil }
+        XCTAssertNil(none)
+        let late = await Screenshot.from({ await withCheckedContinuation { _ in } }, timeout: .milliseconds(50))
+        XCTAssertNil(late)
+    }
+
     func testAnnotationsNormalizeAndClamp() throws {
         let size = CGSize(width: 200, height: 400)
         let points = [Annotation.Point(CGPoint(x: 220, y: -20), in: size),

@@ -78,6 +78,37 @@ enum Screenshot {
         }
     }
 
+    /// The app's own picture, or nil if it has none or takes too long.
+    static func from(_ take: @escaping @MainActor () async -> UIImage?,
+                     timeout: Duration = .seconds(2)) async -> UIImage? {
+        var answer: CheckedContinuation<UIImage?, Never>?
+        func finish(_ image: UIImage?) {
+            answer?.resume(returning: image)
+            answer = nil
+        }
+        let image = await withCheckedContinuation { continuation in
+            answer = continuation
+            Task { finish(await take()) }
+            Task {
+                try? await Task.sleep(for: timeout)
+                if answer != nil { debugPrint("[Candor] takeScreenshot took too long, so there is no screenshot.") }
+                finish(nil)
+            }
+        }
+        return image.flatMap(fit)
+    }
+
+    /// Scaled down so the long side is under 2,000 pixels.
+    static func fit(_ image: UIImage) -> UIImage? {
+        let long = max(image.size.width, image.size.height)
+        guard long.isFinite, min(image.size.width, image.size.height) > 0 else { return nil }
+        guard long * image.scale > 1999 else { return image }
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = true
+        format.scale = 1999 / long
+        return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in image.draw(at: .zero) }
+    }
+
     static func jpeg(_ image: UIImage, marks: [Annotation]) throws -> Data {
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale

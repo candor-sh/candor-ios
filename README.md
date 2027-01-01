@@ -167,6 +167,16 @@ accountLabel.candorPrivate = true     // UIKit
 
 Candor captures the view hierarchy, including visible web and material content, with a layer fallback. Some video and protected surfaces may be blank. Native secure fields are masked automatically. Mark the entire container for custom-drawn secrets or embedded web content. The SwiftUI modifier clips to the marked bounds. Keep secrets out of context. The screenshot stays local until Send. The person can mark it up or remove it.
 
+### Apps that draw their own screen
+
+Candor's screenshot can come out blank in an app drawn with Metal, Unity or another engine. Supply your own picture instead.
+
+```swift
+Candor.takeScreenshot = { await renderer.currentFrame() }   // UIImage, or nil for none
+```
+
+Candor then never takes its own, so leave out anything private. It waits up to two seconds, then opens without a screenshot.
+
 ## Audio ownership
 
 Playback apps need no setup. The default `.automatic` mode uses [private capture](https://developer.apple.com/documentation/avfoundation/avcapturesession/usesapplicationaudiosession) even with headphones or a playing podcast. Playback may pause. Keep your usual [interruption handling](https://developer.apple.com/documentation/avfaudio/handling-audio-interruptions). Candor never deactivates the shared session or enables HFP. [iOS selects the physical microphone](https://developer.apple.com/documentation/avfoundation/avcapturedevice/devicetype-swift.struct/microphone) on private sessions.

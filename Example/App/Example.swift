@@ -15,6 +15,7 @@ struct Example: App {
                      apiUrl: env["CANDOR_API_URL"] ?? "http://127.0.0.1:3004")
         #if DEBUG
         Candor.isEnabled = env["CANDOR_DISABLED"] != "1"
+        if let mode = env["CANDOR_TAKE_SCREENSHOT"] { Candor.takeScreenshot = { await ownScreenshot(mode) } }
         if env["CANDOR_PLAYBACK_PROBE"] == "1" { PlaybackProbe.shared.start() }
         #endif
         Candor.context = { ["screen": "Library", "episode": "24"] }
@@ -62,6 +63,9 @@ struct Example: App {
                         Candor.isEnabled = true
                     }
                     Text("Closed \(closes)")
+                }
+                if ProcessInfo.processInfo.environment["CANDOR_TAKE_SCREENSHOT"] != nil {
+                    Text("Closed \(closes)").onAppear { Candor.didClose = { closes += 1 } }
                 }
                 #endif
             }.navigationTitle("Library")
@@ -129,6 +133,18 @@ private struct NotesPage: UIViewRepresentable {
 }
 
 #if DEBUG
+// Stands in for an app that draws its own screen.
+@MainActor
+private func ownScreenshot(_ mode: String) async -> UIImage? {
+    if mode == "none" { return nil }
+    if mode == "slow" { try? await Task.sleep(for: .seconds(30)) }
+    if mode == "signOut" { Candor.reset() }
+    return UIGraphicsImageRenderer(size: CGSize(width: 390, height: 844)).image { context in
+        UIColor(red: 1, green: 0, blue: 1, alpha: 1).setFill()
+        context.fill(CGRect(x: 0, y: 0, width: 390, height: 844))
+    }
+}
+
 // Optional test host. Play silence and observe the shared session without resuming it.
 private final class PlaybackProbe: ObservableObject {
     static let shared = PlaybackProbe()

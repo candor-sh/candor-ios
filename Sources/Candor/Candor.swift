@@ -15,6 +15,9 @@ public enum Candor {
     }
     public static var showsButton = true { didSet { presenter.refresh() } }
     public static var context: (() -> [String: String])?
+    /// Supplies the screenshot for apps that draw their own screen, instead of Candor's own capture.
+    /// Hide private content yourself. Return nil, or take over two seconds, to send no screenshot.
+    public static var takeScreenshot: (@MainActor () async -> UIImage?)?
     /// Minimum distance in points above the safe area. A visible tab bar is also cleared.
     public static var buttonBottomInset: CGFloat = 20 { didSet { presenter.updateInset() } }
     private static let presenter = Presenter()
@@ -50,6 +53,8 @@ private final class Presenter: NSObject, UISheetPresentationControllerDelegate {
     private var draft: Draft?
     private weak var sheet: UIViewController?
     private var isOpen = false
+    /// Set while `Candor.takeScreenshot` runs, before the sheet opens.
+    private var opening: UUID?
 
     override init() {
         super.init()
@@ -95,6 +100,7 @@ private final class Presenter: NSObject, UISheetPresentationControllerDelegate {
     }
 
     private func discardDraft() {
+        cancelOpening()
         let closed = isOpen ? draft : nil
         isOpen = false
         draft?.discard()
@@ -111,9 +117,12 @@ private final class Presenter: NSObject, UISheetPresentationControllerDelegate {
     }
 
     func enabledChanged() {
-        if !Candor.isEnabled, sheet != nil {
-            draft?.close()
-            dismiss(discard: false)
+        if !Candor.isEnabled {
+            cancelOpening()
+            if sheet != nil {
+                draft?.close()
+                dismiss(discard: false)
+            }
         }
         refresh()
     }
@@ -173,15 +182,46 @@ private final class Presenter: NSObject, UISheetPresentationControllerDelegate {
             return false
         }
         guard let api else { debugPrint("[Candor] Call Candor.start(project:) before open()."); return false }
-        guard sheet == nil, let window, var host = window.rootViewController else { return false }
-        while let next = host.presentedViewController { host = next }
-        guard host.viewIfLoaded?.window != nil, !host.isBeingDismissed, !(host is UIAlertController) else { return false }
+        guard sheet == nil, opening == nil, let (window, host) = place() else { return false }
         api.opened()
-        if draft == nil {
-            let image = Screenshot.capture(window, excluding: button)
-            draft = Draft(api: api, kind: kind, image: image, context: Candor.context?() ?? [:])
+        if let draft {
+            present(draft, from: host, in: window)
+            return true
         }
-        guard let draft else { return false }
+        let context = Candor.context?() ?? [:]
+        guard let take = Candor.takeScreenshot else {
+            let image = Screenshot.capture(window, excluding: button)
+            present(Draft(api: api, kind: kind, image: image, context: context), from: host, in: window)
+            return true
+        }
+        let id = UUID()
+        opening = id
+        Task {
+            let image = await Screenshot.from(take)
+            guard opening == id else { return }
+            guard let (window, host) = place() else { cancelOpening(); return }
+            opening = nil
+            present(Draft(api: api, kind: kind, image: image, context: context), from: host, in: window)
+        }
+        return true
+    }
+
+    /// `open` already returned true, so the app still hears that it closed.
+    private func cancelOpening() {
+        guard opening != nil else { return }
+        opening = nil
+        Candor.didClose?()
+    }
+
+    private func place() -> (UIWindow, UIViewController)? {
+        guard let window, var host = window.rootViewController else { return nil }
+        while let next = host.presentedViewController { host = next }
+        guard host.viewIfLoaded?.window != nil, !host.isBeingDismissed, !(host is UIAlertController) else { return nil }
+        return (window, host)
+    }
+
+    private func present(_ draft: Draft, from host: UIViewController, in window: UIWindow) {
+        self.draft = draft
         let root = FeedbackSheet(draft: draft, close: { [weak self] discard in
             self?.dismiss(discard: discard)
         }, expand: { [weak self] in
@@ -205,7 +245,6 @@ private final class Presenter: NSObject, UISheetPresentationControllerDelegate {
         isOpen = true
         button.isHidden = true
         host.present(controller, animated: true)
-        return true
     }
 
     func presentationControllerShouldDismiss(_ presentationController: UIPresentationController) -> Bool {
@@ -280,7 +319,7 @@ final class Draft: ObservableObject {
         data["device"] = .device([
             "platform": "ios", "osVersion": UIDevice.current.systemVersion, "model": Hardware.identifier,
             "appVersion": info?["CFBundleShortVersionString"] as? String ?? "",
-            "build": info?["CFBundleVersion"] as? String ?? "", "sdkVersion": "0.1.0",
+            "build": info?["CFBundleVersion"] as? String ?? "", "sdkVersion": "0.2.0",
             "locale": Locale.current.identifier
         ])
         self.context = data
