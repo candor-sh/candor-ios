@@ -302,8 +302,8 @@ final class Draft: ObservableObject {
     private var recorder: RecordingAttempt?
     private var generation = UUID()
     private var discarded = false
-    private var capturing = false
-    private var waiting: (() -> Void)?
+    var capturing = false
+    private var waiting: [() -> Void] = []
     private var writing: Task<Void, Never>?
 
     var busy: Bool { preparing || stage == .recording || submitting || transcribing }
@@ -319,7 +319,7 @@ final class Draft: ObservableObject {
         data["device"] = .device([
             "platform": "ios", "osVersion": UIDevice.current.systemVersion, "model": Hardware.identifier,
             "appVersion": info?["CFBundleShortVersionString"] as? String ?? "",
-            "build": info?["CFBundleVersion"] as? String ?? "", "sdkVersion": "0.2.0",
+            "build": info?["CFBundleVersion"] as? String ?? "", "sdkVersion": "0.2.1",
             "locale": Locale.current.identifier
         ])
         self.context = data
@@ -331,7 +331,15 @@ final class Draft: ObservableObject {
 
     /// Runs now, or once a recording that is still stopping has handed audio back to the app.
     func afterRecording(_ work: @escaping () -> Void) {
-        if capturing { waiting = work } else { work() }
+        if capturing { waiting.append(work) } else { work() }
+    }
+
+    /// The sheet can close more than once in that time, and the app hears about each one.
+    func recordingEnded() {
+        capturing = false
+        let work = waiting
+        waiting = []
+        work.forEach { $0() }
     }
 
     func record() async {
@@ -371,10 +379,7 @@ final class Draft: ObservableObject {
             defer {
                 if case .finished = event {
                     recorder = nil
-                    capturing = false
-                    let work = waiting
-                    waiting = nil
-                    work?()
+                    recordingEnded()
                 }
             }
             guard generation == request else { return }

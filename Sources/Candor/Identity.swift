@@ -91,7 +91,10 @@ struct StartupIdentity {
     init(directory: URL = DeviceStore.directory) { self.directory = directory }
 
     mutating func identify(id: String, name: String?, email: String?) {
-        guard let next = Profile(id: id, name: name, email: email) else { return }
+        guard let next = Profile(id: id, name: name, email: email) else {
+            if profile != nil { reset() }
+            return
+        }
         if let profile, profile.id != id { reset() }
         profile = next
         var device = DeviceStore(directory: directory)

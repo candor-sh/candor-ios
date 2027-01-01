@@ -117,7 +117,7 @@ On sign-out, clear the profile, cached token and current draft, and rotate the d
 Candor.reset()
 ```
 
-You can call `identify` and `reset` before `start`. The latest profile applies at startup, and sign-out takes effect immediately. Identifying a different user ID automatically resets first. Identifying someone for the first time keeps the device ID so the server can attach earlier anonymous feedback.
+You can call `identify` and `reset` before `start`. The latest profile applies at startup, and sign-out takes effect immediately. Identifying a different user ID automatically resets first. An invalid ID logs a warning and signs the current person out. Identifying someone for the first time keeps the device ID so the server can attach earlier anonymous feedback.
 
 ## Verify an owner so agents can act on their feedback
 

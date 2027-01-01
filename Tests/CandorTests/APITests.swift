@@ -131,6 +131,20 @@ final class APITests: XCTestCase {
         }
     }
 
+    func testEveryCloseIsReportedOnceTheRecordingHasStopped() throws {
+        let draft = Draft(api: try api(), kind: nil, image: nil, context: [:])
+        var closes = [Int]()
+        draft.capturing = true
+        draft.afterRecording { closes.append(1) }
+        draft.afterRecording { closes.append(2) }
+        XCTAssertEqual(closes, [])
+        draft.recordingEnded()
+        XCTAssertEqual(closes, [1, 2])
+        draft.recordingEnded()
+        draft.afterRecording { closes.append(3) }
+        XCTAssertEqual(closes, [1, 2, 3])
+    }
+
     func testAClosedDraftCanStillBeWrittenUp() async throws {
         let draft = Draft(api: try api(), kind: nil, image: nil, context: [:])
         draft.audio = Data([1, 2])
@@ -286,6 +300,23 @@ final class APITests: XCTestCase {
         let devices = Stub.requests.compactMap { $0.value(forHTTPHeaderField: "X-Candor-Device") }
         XCTAssertEqual(devices[0], devices[1])
         XCTAssertEqual(Set(devices).count, 3)
+    }
+
+    func testInvalidIDSignsOutTheCurrentPersonButKeepsAGuestsDevice() async throws {
+        let client = try api()
+        Stub.responses = Array(repeating: (200, empty), count: 4)
+        _ = try await client.reports()
+        XCTAssertFalse(client.identify(id: ""))
+        _ = try await client.reports()
+        client.identify(id: "one")
+        _ = try await client.reports()
+        XCTAssertTrue(client.identify(id: " "))
+        _ = try await client.reports()
+        XCTAssertEqual(Stub.requests.map { $0.value(forHTTPHeaderField: "X-Candor-User") != nil },
+                       [false, false, true, false])
+        let devices = Stub.requests.compactMap { $0.value(forHTTPHeaderField: "X-Candor-Device") }
+        XCTAssertEqual(Set(devices.prefix(3)).count, 1)
+        XCTAssertNotEqual(devices[2], devices[3])
     }
 
     func testThrowingProviderNeverSendsAsProfileAndKeepsDraftForRetry() async throws {
@@ -447,8 +478,13 @@ final class APITests: XCTestCase {
         startup.identify(id: "two", name: nil, email: nil)
         let second = deviceID()
         XCTAssertNotEqual(first, second)
+        startup.identify(id: "", name: nil, email: nil)
+        let third = deviceID()
+        XCTAssertNotEqual(second, third)
+        startup.identify(id: "", name: nil, email: nil)
+        XCTAssertEqual(third, deviceID())
         startup.reset()
-        XCTAssertNotEqual(second, deviceID())
+        XCTAssertNotEqual(third, deviceID())
         Stub.responses = [(200, empty)]
         let client = try api()
         startup.apply(to: client)

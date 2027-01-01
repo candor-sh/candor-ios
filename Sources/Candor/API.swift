@@ -110,7 +110,12 @@ final class API {
     // Return true when the presenter must also dismiss and discard the old draft.
     @discardableResult
     func identify(id: String, name: String? = nil, email: String? = nil) -> Bool {
-        guard let next = Profile(id: id, name: name, email: email) else { return false }
+        guard let next = Profile(id: id, name: name, email: email) else {
+            // Whoever this is, don't send their feedback as the previous person.
+            guard profile != nil else { return false }
+            reset()
+            return true
+        }
         let switching = profile.map { $0.id != next.id } ?? false
         if switching { reset() }
         profile = next
